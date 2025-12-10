@@ -1,0 +1,19 @@
+username: example_bot
+client_id: your_client_id
+client_secret: your_client_secret
+password: your_reddit_password
+user_agent: "reddit_history_bot/0.1 by example"
+allowed_subreddits:
+  - test
+  - examples
+comment_styles:
+  - "short_helpful"
+  - "friendly_opinionated"
+personality:
+  tone: friendly
+  verbosity: short
+schedule:
+  # interval in minutes between automated actions for this account
+  interval_minutes: 60
+  # maximum comments per run (useful if multiple allowed_subreddits)
+  max_actions_per_run: 1

@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=65.5.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reddit_history_bot"
+version = "0.1.0"
+description = "Reddit promotion automation (development only)."
+authors = [ { name = "wkokomoor" } ]
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.95.0",
+  "uvicorn[standard]>=0.22.0",
+  "praw>=7.7.0",
+  "httpx>=0.24.0",
+  "PyYAML>=6.0",
+  "SQLAlchemy>=2.0",
+  "asyncpg>=0.27.0",
+  "psycopg2-binary>=2.9",
+  "python-dotenv>=1.0",
+  "apscheduler>=3.9.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "black",
+  "isort",
+  "ruff",
+  "pytest",
+  "pytest-asyncio",
+  "pre-commit",
+  "pytest-mock",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 88
+target-version = ['py311']
+
+[tool.isort]
+profile = "black"
+
+[tool.ruff]
+line-length = 88
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-q"
+testpaths = ["tests"]

@@ -1,0 +1,42 @@
+services:
+  app:
+    build: .
+    command: ["python", "-m", "reddit_history_bot.main", "--schedule"]
+    env_file: .env
+    environment:
+      # Default DATABASE_URL uses the postgres service below; override in .env when needed
+      - DATABASE_URL=postgresql+psycopg2://postgres:postgres@db:5432/reddit_history_bot
+      - OLLAMA_HOST=http://ollama:11434
+    depends_on:
+      - db
+      - ollama
+    volumes:
+      - ./configs:/app/configs:ro
+    restart: unless-stopped
+
+  db:
+    image: postgres:15
+    restart: always
+    environment:
+      POSTGRES_DB: reddit_history_bot
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  ollama:
+    build:
+      context: ./docker/ollama
+      dockerfile: Dockerfile
+    image: reddit_history_bot_ollama:latest
+    ports:
+      - "11434:11434"
+    environment:
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2:3b}
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    
+volumes:
+  pgdata:
+  ollama_data:

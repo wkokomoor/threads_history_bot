@@ -1,3 +1,20 @@
+__pycache__/
+.venv/
+env/
+venv/
+*.pyc
+*.pyo
+*.pyd
+.env
+instance/
+dist/
+build/
+*.sqlite3
+/.venv
+/.mypy_cache
+/.pytest_cache
+/.coverage
+/.DS_Store
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
