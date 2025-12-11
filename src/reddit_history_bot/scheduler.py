@@ -19,48 +19,102 @@ def generate_comment_for_account(ollama: OllamaClient, acc: Dict[str, Any]) -> s
     return ollama.generate(model=acc.get("model", "llama3.2:3b"), prompt=prompt)
 
 
+def search_and_comment_on_thread(rc: RedditClient, ollama: OllamaClient, acc: Dict[str, Any], preview: bool = True) -> bool:
+    """
+    Search for threads matching keywords and generate a fact-checking comment.
+    
+    Returns:
+        True if action was taken, False otherwise
+    """
+    keywords = acc.get("search_keywords", [])
+    subreddits = acc.get("allowed_subreddits", [])
+    
+    if not keywords or not subreddits:
+        logger.warning("Account %s missing search_keywords or allowed_subreddits", acc.get("username"))
+        return False
+    
+    # Pick a random keyword and subreddit
+    keyword = random.choice(keywords)
+    subreddit = random.choice(subreddits)
+    
+    logger.info("Searching in %s for: %s", subreddit, keyword)
+    threads = rc.search_threads(subreddit, keyword, limit=5, time_filter="day")
+    
+    if not threads:
+        logger.info("No threads found for keyword: %s in %s", keyword, subreddit)
+        return False
+    
+    # Pick a random thread from results
+    thread = random.choice(threads)
+    
+    # Generate fact-checking prompt
+    tone = acc.get("personality", {}).get("tone", "friendly")
+    prompt = ollama.generate_fact_check_prompt(
+        thread_title=thread["title"],
+        thread_body=thread["selftext"],
+        account_tone=tone
+    )
+    
+    # Generate comment using LLM
+    comment_text = ollama.generate(model=acc.get("model", "llama3.2:3b"), prompt=prompt)
+    
+    db = SessionLocal()
+    try:
+        if preview:
+            # Store as preview
+            log = CommentLog(
+                account=acc.get("username"),
+                reddit_id=f"preview_{thread['id']}",
+                body=comment_text,
+                status="preview"
+            )
+            db.add(log)
+            db.commit()
+            logger.info("Preview comment for thread '%s': %s", thread["title"][:60], comment_text[:150])
+        else:
+            # Post the comment for real
+            try:
+                rc.submit_comment(thread["id"], comment_text)
+                log = CommentLog(
+                    account=acc.get("username"),
+                    reddit_id=thread["id"],
+                    body=comment_text,
+                    status="posted"
+                )
+                db.add(log)
+                db.commit()
+                logger.info("Posted comment to thread '%s'", thread["title"][:60])
+            except Exception as e:
+                log = CommentLog(
+                    account=acc.get("username"),
+                    reddit_id=f"failed_{thread['id']}",
+                    body=comment_text,
+                    status="failed"
+                )
+                db.add(log)
+                db.commit()
+                logger.exception("Failed to post comment to thread '%s': %s", thread["title"][:60], e)
+                return False
+    finally:
+        db.close()
+    
+    return True
+
+
 def perform_actions_for_account(acc: Dict[str, Any], preview: bool = True):
     ollama = OllamaClient()
     rc = RedditClient(acc)
 
     max_actions = acc.get("schedule", {}).get("max_actions_per_run", 1)
-    subreddits = acc.get("allowed_subreddits", [])
     actions = 0
 
-    db = SessionLocal()
-    try:
-        while actions < max_actions and subreddits:
-            subreddit = random.choice(subreddits)
-            # For now generate a comment, in future search for posts to reply to
-            text = generate_comment_for_account(ollama, acc)
-
-            if preview:
-                # store a preview entry
-                log = CommentLog(account=acc.get("username"), reddit_id=f"preview_{random.randint(1,999999)}", body=text, status="preview")
-                db.add(log)
-                db.commit()
-                logger.info("Preview stored for %s (subreddit=%s)", acc.get("username"), subreddit)
-            else:
-                # In live mode: find a post to reply to — placeholder behavior
-                # TODO: implement search for a submission id to reply to
-                try:
-                    # placeholder: this won't post without a target id; real implementation needed
-                    logger.info("Would post for %s to %s: %s", acc.get("username"), subreddit, text[:120])
-                    # rc.submit_comment(thing_id, text)
-                    log = CommentLog(account=acc.get("username"), reddit_id="posted_placeholder", body=text, status="posted")
-                    db.add(log)
-                    db.commit()
-                except Exception as e:
-                    db.rollback()
-                    log = CommentLog(account=acc.get("username"), reddit_id="failed_placeholder", body=text, status="failed")
-                    db.add(log)
-                    db.commit()
-                    logger.exception("Posting failed for %s", acc.get("username"))
-
+    while actions < max_actions:
+        # Try to search and comment on a thread
+        if search_and_comment_on_thread(rc, ollama, acc, preview):
             actions += 1
-
-    finally:
-        db.close()
+        else:
+            # If search failed, break out to avoid infinite loop
+            break
 
 
 def start_scheduler(config_dir: str = "./configs", preview: bool = True):
@@ -82,3 +136,4 @@ def start_scheduler(config_dir: str = "./configs", preview: bool = True):
         scheduler.start()
     except (KeyboardInterrupt, SystemExit):
         logger.info("Scheduler stopped")
+

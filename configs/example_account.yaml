@@ -6,6 +6,10 @@ user_agent: "reddit_history_bot/0.1 by example"
 allowed_subreddits:
   - test
   - examples
+search_keywords:
+  - "python best practices"
+  - "web development tips"
+  - "debugging techniques"
 comment_styles:
   - "short_helpful"
   - "friendly_opinionated"
